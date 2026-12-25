@@ -41,8 +41,8 @@ a.ok(Math.abs(L.metros({ lat: -23.5, lng: -46.6 }, { lat: -23.501, lng: -46.6 })
 const g = { linha: 'G', pe: 3, mpm: 200, ponto: 2, rota: [0, 1, 2, 3].map(i => [-23.5 - i / 111.195, -46.6]) };
 const bus = (km, seg = 0, lng = -46.6) => ({ lat: -23.5 - km / 111.195, lng, ta: new Date(+new Date(2026, 11, 28, 7) - seg * 1000).toISOString() });
 const r = L.peloGps(g, [bus(1), bus(1, 120), bus(0.02), bus(2.03), bus(2.5), bus(1, 0, -46.61), bus(1, 600)], seg(7));
-a.deepEqual(r.map(x => [x.em, x.max, x.inicio]), [[2, 5, false], [0, 3, false], [4, 10, true], [0, 0, false]]); // já passou, fora da rota e GPS velho somem
-a.equal(r[0].resta, 1000); a.equal(r[0].folga, -1);
+a.deepEqual(r.map(x => [x.em, x.max, x.inicio]), [[1, 5, false], [0, 3, false], [3, 10, true], [0, 0, false]]); // já passou, fora da rota e GPS velho somem
+a.equal(r[0].resta, 1000); a.equal(r[0].folga, -2);
 const [m1] = L.peloGps(g, [{ ...bus(1), id: 'x' }], seg(7), { x: [{ ta: +seg(7) - 2 * 60000, resta: 1800 }] }); // andou 800 m em 2 min
-a.deepEqual([m1.em, m1.max], [1, 4]);
+a.deepEqual([m1.em, m1.max], [1, 5]);
 console.log('tudo certo');

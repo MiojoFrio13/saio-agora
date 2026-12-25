@@ -96,16 +96,17 @@ function falta(v, o) {
 }
 
 // hist[id] = leituras anteriores [{ ta, resta }]. Com 1 min ou mais de histórico, usa o ritmo medido do próprio ônibus.
-// Sem histórico, a faixa vai do dobro do ritmo da tabela (medido à noite, 24/12/2026) até o ritmo da tabela.
+// Sem histórico, a faixa vai do ritmo da tabela até 3,3 vezes ele, o máximo medido na noite de 24/12/2026.
+// shortcut: calibrado com três ônibus numa noite de feriado; refazer com uma manhã de dia útil.
 function peloGps(v, onibus, agora, hist = {}) {
   return onibus.flatMap(o => {
     const f = falta(v, o), ta = +new Date(o.ta), idade = (agora - ta) / MIN;
     if (!f || idade > 6) return [];
     const h = (hist[o.id] ?? []).find(x => ta - x.ta <= 6 * MIN && ta - x.ta >= MIN);
-    let rapido = v.mpm * 2, lento = v.mpm;
+    let rapido = v.mpm * 3.3, lento = v.mpm;
     if (h && !f.inicio) {
-      const r = Math.max(v.mpm * 0.5, Math.min(v.mpm * 3.5, (h.resta - f.resta) / ((ta - h.ta) / MIN)));
-      rapido = r * 1.3; lento = r * 0.7;
+      const r = Math.max(v.mpm * 0.5, Math.min(v.mpm * 4, (h.resta - f.resta) / ((ta - h.ta) / MIN)));
+      rapido = r * 1.5; lento = r * 0.6;
     }
     const min = x => Math.max(0, f.resta / x - (f.inicio ? 0 : idade));
     const em = Math.floor(min(rapido)), max = Math.ceil(min(lento));
