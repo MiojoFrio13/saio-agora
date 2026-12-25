@@ -9,6 +9,18 @@ Diz a hora de sair de casa pra chegar no horário e lembra o que vai na mochila.
 - Chuva: Open-Meteo, sem chave.
 - Testes: `node teste.js`
 
-## Próximas fases
-1. Rota ao vivo e aviso "sai agora" (Routes API, chave guardada fora do site).
-2. Ônibus em tempo real (Olho Vivo, SPTrans).
+## Ônibus ao vivo (opcional)
+O app pergunta a um script seu no Google Apps Script, que guarda a chave da SPTrans. A chave nunca passa pelo site.
+
+1. Crie a chave na [área de desenvolvedores da SPTrans](https://www.sptrans.com.br/desenvolvedores/).
+2. Crie um projeto no [Apps Script](https://script.google.com) e cole `apps-script/Code.gs`.
+3. Em Configurações do projeto > Propriedades do script, crie `CHAVE` com a chave.
+4. Implante como App da Web: executar como você, acesso para qualquer pessoa.
+5. No app, em Trajetos, cole o endereço que termina em `/exec`. **Trate esse endereço como senha: não coloque no código.**
+
+Como a chegada é calculada:
+- Se a SPTrans prevê a chegada no ponto, o app mostra a previsão dela.
+- Se não prevê (comum em linhas de bairro), estima pelo GPS: distância que falta no trajeto dividida pelo ritmo do ônibus. O trajeto vem do GTFS da SPTrans e fica no backup do usuário, no campo `vivo[].rota`.
+
+## Próxima fase
+Aviso "sai agora" sozinho, sem abrir o app.

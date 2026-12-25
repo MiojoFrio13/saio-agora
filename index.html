@@ -75,6 +75,9 @@ dialog button{background:#e3f4fb}dialog .forte{background:var(--ink)}
 <label class="c">Tempo no Maps (min)<input id="maps" type="number" min="1" max="300" required></label>
 </div>
 <label class="c">Ônibus ou caminhos possíveis<small>Separe por vírgula. O app compara qual é mais rápido.</small><input id="linhas" autocomplete="off"></label>
+<div class="c" style="margin-bottom:14px"><b>Ônibus ao vivo</b>
+<label class="c" style="margin:6px 0">Endereço do seu script<small>Opcional. É o link do Google que consulta a SPTrans. Trate como senha.</small><input id="script" type="url" pattern="https://script\.google\.com/macros/s/.+/exec" autocomplete="off"></label>
+<button type="button" id="achar">Achar pontos perto de mim</button><div id="pontos"></div></div>
 <label class="c">Mochila<small>Separe por vírgula.</small><input id="mala" autocomplete="off"></label>
 <div class="fila"><button class="forte" value="ok">Salvar</button><button type="button" id="fechar">Cancelar</button><button type="button" id="novo">Outro trajeto</button><button type="button" id="apagar">Apagar</button></div>
 <div class="fila" style="margin-top:18px"><button type="button" id="exportar">Baixar backup</button><button type="button" id="importar">Restaurar backup</button><input type="file" id="arq" accept="application/json" hidden></div>
@@ -85,8 +88,8 @@ dialog button{background:#e3f4fb}dialog .forte{background:var(--ink)}
 const $ = i => document.getElementById(i), CH = 'saio-agora';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lista = s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))];
-const vazio = () => ({ traj: [], sel: null, viagens: [], andando: null, dia: {}, fora: {} });
-const valido = d => d && Array.isArray(d.traj) && Array.isArray(d.viagens) && d.traj.every(t => t.id && t.nome && /^\d\d:\d\d$/.test(t.hora) && [t.dias, t.linhas, t.mala].every(Array.isArray) && t.maps > 0 && t.folga >= 0) && d.viagens.every(v => v.min > 0 && Number.isFinite(v.ini));
+const vazio = () => ({ traj: [], sel: null, viagens: [], andando: null, dia: {}, fora: {}, script: '' });
+const valido = d => d && Array.isArray(d.traj) && Array.isArray(d.viagens) && d.traj.every(t => (t.vivo ?? []).every(v => v.cl && v.cp && v.pe > 0 && (!v.rota || (v.mpm > 0 && v.rota[v.ponto]))) && t.id && t.nome && /^\d\d:\d\d$/.test(t.hora) && [t.dias, t.linhas, t.mala].every(Array.isArray) && t.maps > 0 && t.folga >= 0) && d.viagens.every(v => v.min > 0 && Number.isFinite(v.ini));
 let S = vazio(), prev = null, editando = null, timer;
 try { const d = JSON.parse(localStorage.getItem(CH)); if (valido(d)) S = { ...vazio(), ...d }; } catch {}
 const avisa = m => { $('aviso').textContent = m; clearTimeout(timer); timer = setTimeout(() => $('aviso').textContent = '', 5000); };
@@ -148,6 +151,7 @@ function resto() {
   <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkAgenda(t, p))}">Lembrete na Agenda</a>
   <button data-fora="${diaDe(p.aula)}" data-v="1">Não vou ${dia(p.aula)}</button></div>
   ${pulados.map(q => `<div class="fila" style="align-items:center;margin-top:12px"><span>Pulei ${dia(q)}: ${feriado(q) ?? 'você não vai'}.</span><button data-fora="${diaDe(q)}" data-v="">Vou sim</button></div>`).join('')}
+  <section id="vivo" aria-live="polite"></section>
   <div class="duas">
   <section><h2>Hoje tem imprevisto?</h2><div class="fila"><button id="chuva" aria-pressed="${chuva}">Chuva, +8 min</button><button id="linha" aria-pressed="${d.linha}">Metrô com problema, +20 min</button></div>
   <p style="margin-top:10px">${chance == null ? 'Sem previsão do tempo agora. Marque a chuva na mão.' : `Chance de chuva no horário: ${chance}%. <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a>`}</p></section>
@@ -158,7 +162,44 @@ function resto() {
   ${ml.length ? `<section><h2>Qual caminho é mais rápido</h2>${ml.map(x => `<div class="reg"><b>${esc(x.linha)}</b><span>${x.media} min em média, ${x.n} ${x.n > 1 ? 'viagens' : 'viagem'}</span></div>`).join('')}</section>` : ''}
   </div>`;
 }
-const tudo = () => { const f = document.activeElement?.id; heroi(); resto(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); salva(); };
+// Pergunta ao script do próprio usuário; a chave da SPTrans nunca chega aqui.
+async function pede(q, base = S.script) {
+  const r = await (await fetch(`${base}?${new URLSearchParams(q)}`)).json();
+  if (!r.ok) throw new Error(r.erro);
+  return r.dados;
+}
+let onibus = null, pedindo = false, segue = 0;
+const hist = {}; // leituras de GPS desta visita, pra medir o ritmo de cada ônibus
+function vivo() {
+  const t = atual(), el = $('vivo');
+  if (!el) return;
+  if (!t?.vivo?.length || !S.script) { el.innerHTML = ''; return; }
+  const o = onibus?.t === t.id ? onibus : null, ag = new Date(), f = o?.dados ? [...fila(t.vivo, o.dados, ag), ...t.vivo.filter(v => v.rota).flatMap(v => peloGps(v, o.gps[v.cl] ?? [], ag, hist))].sort((a, b) => a.em - b.em).slice(0, 6) : [], bom = f.find(x => x.folga >= 0 && !x.inicio);
+  el.style.marginTop = '28px';
+  el.innerHTML = `<h2>Qual ônibus vem primeiro</h2>
+  ${o?.erro ? '<p>Não consegui falar com a SPTrans agora. Confira a rota no Maps.</p>' : o && !f.length ? '<p>Nenhum ônibus previsto pro seu ponto neste momento.</p>' : ''}
+  ${bom ? `<p style="font-size:22px"><b>${esc(bom.linha)}</b>: ${bom.folga < 1 ? 'saia já pra pegar' : `saia em até ${dur(bom.folga)}`}.</p>` : f.length ? '<p>Nenhum que já saiu dá tempo com folga. Atualize daqui a pouco.</p>' : ''}
+  <div style="margin:10px 0">${f.map(x => `<div class="reg"${x.folga < 0 ? ' style="opacity:.65"' : ''}><b style="flex:none">${esc(x.linha)}</b><span style="text-align:right">${x.inicio ? 'ainda no início da linha' : `${(x.max ?? x.em) < 1 ? 'chegando' : x.max > x.em ? `em ${x.em} a ${x.max} min` : `em ${dur(x.em)}`}${x.resta == null ? `, ${horaDe(x.hora)}` : `, a ${x.resta < 1000 ? `${x.resta} m` : `${(x.resta / 1000).toFixed(1).replace('.', ',')} km`}`}`}${x.folga >= 0 ? '' : (x.max ?? x.em) - x.em + x.folga > 0 ? ', apertado' : ', não dá tempo'}</span></div>`).join('')}</div>
+  <button id="atualiza">${pedindo ? 'Consultando' : o ? 'Atualizar' : 'Ver ônibus agora'}</button>${o?.em ? ` <span>${t.vivo.some(v => v.rota) ? 'Estimativa pelo GPS dos ônibus' : 'Previsão da SPTrans'}, ${horaDe(o.em)}.</span>` : ''}`;
+}
+async function consulta() {
+  const t = atual();
+  if (pedindo || !t?.vivo?.length || !S.script) return;
+  pedindo = true; vivo();
+  try {
+    const preveem = t.vivo.filter(v => !v.rota), gps = {};
+    const [dados] = await Promise.all([preveem.length ? pede({ q: 'previsao', pares: preveem.map(v => `${v.cp}-${v.cl}`).join(',') }) : [],
+      ...t.vivo.filter(v => v.rota).map(async v => { gps[v.cl] = (await pede({ q: 'linha', cl: v.cl })).onibus;
+        for (const b of gps[v.cl]) { const l = falta(v, b), h = hist[b.id] ??= [], ta = +new Date(b.ta); if (l && h.at(-1)?.ta !== ta) h.push({ ta, resta: l.resta }); if (h.length > 15) h.shift(); }
+      })]);
+    onibus = { t: t.id, em: new Date(), dados, gps };
+  }
+  catch { onibus = { t: t.id, erro: true }; }
+  pedindo = false; vivo();
+}
+// Sozinho, só consulta perto da hora de sair ou por 5 min depois de um toque em atualizar.
+const perto = () => { const f = calcula().p?.falta; if (!document.hidden && !S.andando && (f <= 45 || Date.now() < segue)) consulta(); };
+const tudo = () => { const f = document.activeElement?.id; heroi(); resto(); vivo(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); salva(); };
 
 $('abas').onclick = e => { const i = e.target.dataset.i; if (i) { S.sel = S.traj[i].id; tudo(); } };
 $('heroi').onclick = e => {
@@ -176,6 +217,7 @@ $('heroi').onclick = e => {
 };
 $('resto').onclick = e => {
   const k = e.target.id, c = calcula();
+  if (k === 'atualiza') { segue = Date.now() + 5 * MIN; return consulta(); }
   if (k === 'sai') { S.andando = { t: c.t.id, ini: Date.now(), linha: null }; scrollTo({ top: 0 }); }
   else if (k === 'chuva') S.dia.chuva = !c.chuva;
   else if (k === 'linha') S.dia.linha = !S.dia.linha;
@@ -188,7 +230,10 @@ $('resto').onchange = e => { if (e.target.dataset.item == null) return; const n 
 
 $('dias').innerHTML = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d, i) => `<label>${d}<input type="checkbox" id="d${i}"></label>`).join('');
 const NOVO = { nome: '', de: '', para: '', hora: '08:00', dias: [1, 2, 3, 4, 5], folga: 10, maps: 60, linhas: [], mala: ['Documento', 'Carregador', 'Garrafa'] };
+let pontos = [];
+const mostraPontos = () => { $('pontos').innerHTML = pontos.map((x, i) => `<label class="item" style="display:flex;margin-top:8px;background:#e3f4fb;font-weight:400"><input type="checkbox" id="pt${i}" ${x.usa ? 'checked' : ''}><span><b>${esc(x.linha)}</b> para ${esc(x.vai)}<small>${esc(x.nome)}</small></span><input type="number" id="pe${i}" min="1" max="60" value="${x.pe}" aria-label="Minutos a pé até o ponto" style="width:64px;margin:0 0 0 auto;flex:none"><small>min a pé</small></label>`).join(''); };
 const preenche = t => {
+  pontos = (t.vivo ?? []).map(v => ({ ...v, usa: true })); mostraPontos(); $('script').value = S.script;
   editando = t.id ?? null;
   for (const k of ['nome', 'de', 'para', 'hora', 'folga', 'maps']) $(k).value = t[k];
   for (const k of ['linhas', 'mala']) $(k).value = t[k].join(', ');
@@ -208,9 +253,24 @@ $('apagar').onclick = e => {
 };
 $('dlg').onclose = () => { $('apagar').textContent = 'Apagar'; delete $('apagar').dataset.certeza; };
 $('form').onsubmit = () => {
-  const t = { id: editando ?? 't' + Date.now(), nome: $('nome').value.trim(), de: $('de').value.trim(), para: $('para').value.trim(), hora: $('hora').value, folga: +$('folga').value, maps: +$('maps').value, linhas: lista($('linhas').value), mala: lista($('mala').value), dias: [0, 1, 2, 3, 4, 5, 6].filter(i => $('d' + i).checked) };
+  const t = { id: editando ?? 't' + Date.now(), nome: $('nome').value.trim(), de: $('de').value.trim(), para: $('para').value.trim(), hora: $('hora').value, folga: +$('folga').value, maps: +$('maps').value, linhas: lista($('linhas').value), mala: lista($('mala').value), vivo: pontos.filter((x, i) => $('pt' + i).checked).slice(0, 8).map(({ usa, ...v }) => ({ ...v, pe: Math.max(1, +$('pe' + pontos.findIndex(x => x.cl === v.cl && x.cp === v.cp)).value || 1) })), dias: [0, 1, 2, 3, 4, 5, 6].filter(i => $('d' + i).checked) };
   const i = S.traj.findIndex(x => x.id === t.id);
-  i < 0 ? S.traj.push(t) : S.traj[i] = t; S.sel = t.id; tudo();
+  i < 0 ? S.traj.push(t) : S.traj[i] = t; S.sel = t.id; S.script = $('script').value.trim(); onibus = null; tudo(); perto();
+};
+$('achar').onclick = async () => {
+  const b = $('achar'), base = $('script').value.trim(), ls = lista($('linhas').value), fala = m => $('pontos').textContent = m;
+  if (!base || !$('script').checkValidity() || !ls.length) return fala('Preencha os ônibus e o endereço do script primeiro.');
+  b.disabled = true; fala('Procurando...');
+  try {
+    const eu = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 15000 }));
+    const achados = [];
+    for (const linha of ls) for (const l of (await pede({ q: 'linhas', t: linha.split('-')[0] }, base)).filter(l => l.linha === linha)) {
+      const p = (await pede({ q: 'paradas', cl: l.cl }, base)).map(x => ({ ...x, m: metros(eu, x) })).sort((a, b) => a.m - b.m)[0];
+      if (p && p.m < 1500) achados.push({ linha, cl: l.cl, cp: p.cp, vai: l.vai, nome: p.nome || p.rua, pe: aPe(p.m), usa: false });
+    }
+    pontos = achados; achados.length ? mostraPontos() : fala('Não achei ponto dessas linhas a menos de 1,5 km daqui.');
+  } catch (e) { fala(e.code ? 'Libere a localização pra eu achar seus pontos.' : 'Não consegui consultar. Confira o endereço do script.'); }
+  b.disabled = false;
 };
 $('exportar').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `saio-agora-${diaDe(new Date())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('importar').onclick = () => $('arq').click();
@@ -225,8 +285,8 @@ async function tempo() {
   try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-23.53&longitude=-46.64&hourly=precipitation_probability&forecast_days=8&timezone=America%2FSao_Paulo'); if (r.ok) { prev = (await r.json()).hourly; tudo(); } } catch {}
 }
 tudo(); tempo();
-setInterval(heroi, 15000); setInterval(resto, 60000); setInterval(tempo, 30 * MIN);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { tudo(); tempo(); } });
+setInterval(heroi, 15000); setInterval(() => { resto(); vivo(); }, 60000); setInterval(perto, 40000); perto(); setInterval(tempo, 30 * MIN);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tudo(); tempo(); perto(); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

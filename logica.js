@@ -72,4 +72,59 @@ function mediaPorLinha(viagens) {
   return Object.entries(g).map(([linha, m]) => ({ linha, n: m.length, media: Math.round(m.reduce((a, b) => a + b) / m.length) })).sort((a, b) => a.media - b.media);
 }
 
-if (typeof module !== 'undefined') module.exports = { feriado, proximo, reserva, plano, chanceChuva, linkMaps, linkAgenda, mediaPorLinha, diaDe, horaDe };
+// Distância em metros e minutos a pé (75 m por minuto, com 30% a mais pelas esquinas).
+function metros(a, b) {
+  const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
+  return Math.round(Math.hypot(x, y) * 6371000);
+}
+const aPe = m => Math.max(1, Math.ceil(m * 1.3 / 75));
+
+// Sem previsão da SPTrans, estima pelo GPS: quanto falta no trajeto até o ponto e em que ritmo o ônibus vem.
+// v.rota = [[lat, lng]...], v.ponto = posição do ponto na rota, v.mpm = metros por minuto da tabela oficial.
+function falta(v, o) {
+  const pt = v.rota.map(([lat, lng]) => ({ lat, lng })), k = Math.cos(o.lat * Math.PI / 180);
+  let perto = Infinity, s = 0, soma = 0, ate = 0;
+  for (let i = 1; i < pt.length; i++) {
+    const a = pt[i - 1], b = pt[i], dx = (b.lng - a.lng) * k, dy = b.lat - a.lat, L = dx * dx + dy * dy, t = metros(a, b);
+    const u = L ? Math.max(0, Math.min(1, ((o.lng - a.lng) * k * dx + (o.lat - a.lat) * dy) / L)) : 0;
+    const d = metros(o, { lat: a.lat + u * dy, lng: a.lng + u * (b.lng - a.lng) });
+    if (d < perto) { perto = d; s = soma + u * t; }
+    soma += t;
+    if (i === v.ponto) ate = soma;
+  }
+  return perto > 120 || ate - s < -60 ? null : { resta: Math.max(0, Math.round(ate - s)), inicio: s < 150 };
+}
+
+// hist[id] = leituras anteriores [{ ta, resta }]. Com 1 min ou mais de histórico, usa o ritmo medido do próprio ônibus.
+// Sem histórico, a faixa vai do dobro do ritmo da tabela (medido à noite, 24/12/2026) até o ritmo da tabela.
+function peloGps(v, onibus, agora, hist = {}) {
+  return onibus.flatMap(o => {
+    const f = falta(v, o), ta = +new Date(o.ta), idade = (agora - ta) / MIN;
+    if (!f || idade > 6) return [];
+    const h = (hist[o.id] ?? []).find(x => ta - x.ta <= 6 * MIN && ta - x.ta >= MIN);
+    let rapido = v.mpm * 2, lento = v.mpm;
+    if (h && !f.inicio) {
+      const r = Math.max(v.mpm * 0.5, Math.min(v.mpm * 3.5, (h.resta - f.resta) / ((ta - h.ta) / MIN)));
+      rapido = r * 1.3; lento = r * 0.7;
+    }
+    const min = x => Math.max(0, f.resta / x - (f.inicio ? 0 : idade));
+    const em = Math.floor(min(rapido)), max = Math.ceil(min(lento));
+    return [{ linha: v.linha, em, max, folga: em - v.pe, ...f }];
+  });
+}
+
+// Junta as previsões da SPTrans numa fila só. vivo: [{ linha, cl, cp, pe }], pe = minutos até o ponto.
+function fila(vivo, dados, agora) {
+  return dados.flatMap(d => {
+    const v = vivo.find(x => x.cl === d.cl && x.cp === d.cp);
+    return !v ? [] : d.chegam.map(c => {
+      const [h, m] = c.t.split(':').map(Number), q = new Date(agora);
+      q.setHours(h, m, 0, 0);
+      if (q - agora < -12 * 60 * MIN) q.setDate(q.getDate() + 1); // 23h50 olhando um ônibus das 0h05
+      const em = Math.round((q - agora) / MIN);
+      return { linha: v.linha, em, hora: q, folga: em - v.pe };
+    });
+  }).filter(x => x.em >= 0).sort((a, b) => a.em - b.em);
+}
+
+if (typeof module !== 'undefined') module.exports = { feriado, proximo, reserva, plano, chanceChuva, linkMaps, linkAgenda, mediaPorLinha, metros, aPe, falta, peloGps, fila, diaDe, horaDe };
