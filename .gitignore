@@ -1,0 +1,3 @@
+# Backups têm endereço e histórico: nunca subir
+saio-agora-*.json
+*.log

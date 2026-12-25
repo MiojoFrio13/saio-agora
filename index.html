@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Saio agora?</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9ad8f2">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone.png">
+<link rel="apple-touch-icon" href="icone.png">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:only light;--ink:#17130f;--bg:#9ad8f2;--clara:#c9ecfa}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Familjen Grotesk",system-ui,sans-serif;transition:background .5s;min-height:100vh}
+body.quase{--bg:#ffcf3a;--clara:#ffe694}
+body.vai{--bg:#ff6a48;--clara:#ffb09d}
+main{max-width:980px;margin:auto;padding:20px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:20px;margin:0}h2{font-size:20px;margin:0 0 10px}
+p{margin:0}
+button,.bt,input{font:inherit;color:inherit}
+button,.bt{min-height:46px;border:0;border-radius:12px;padding:9px 16px;font-weight:700;cursor:pointer;background:var(--clara);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+[aria-pressed=true],.forte{background:var(--ink);color:#fff}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.fila{display:flex;flex-wrap:wrap;gap:8px}
+#heroi{padding:26px 0 20px}
+#heroi strong{display:block;font-size:clamp(58px,17vw,150px);line-height:.92;letter-spacing:-.045em;margin:4px 0 14px;font-variant-numeric:tabular-nums}
+#heroi p{font-size:20px}
+.passos{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-radius:16px;overflow:hidden;margin:18px 0}
+.passos div{padding:14px}.passos b{display:block;font-size:clamp(20px,5.6vw,42px);line-height:1.05;letter-spacing:-.03em}
+.passos .sai{background:var(--ink);color:#fff}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px;margin-top:30px}
+.item{display:inline-flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 14px;min-height:46px;cursor:pointer}
+input[type=checkbox]{appearance:none;width:22px;height:22px;margin:0;border:2px solid var(--ink);border-radius:6px;background:#fff;flex:none;cursor:pointer}
+input[type=checkbox]:checked{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E")}
+.barras{display:flex;align-items:flex-end;gap:5px;height:120px;margin-bottom:12px}
+.barras i{flex:1;max-width:48px;background:var(--ink);color:#fff;border-radius:5px 5px 0 0;font-style:normal;font-size:14px;text-align:center;padding-top:3px}
+.reg{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid;padding:4px 0}
+.reg button{background:none;text-decoration:underline;padding:4px 8px}
+dialog{border:0;border-radius:20px;padding:22px;width:min(560px,calc(100vw - 24px));background:#fff;color:var(--ink)}
+dialog::backdrop{background:#17130f99}
+form label.c{display:block;font-weight:700;margin-bottom:14px}
+form small{display:block;font-weight:400;font-size:14px}
+form input:not([type=checkbox]){width:100%;height:48px;border:2px solid var(--ink);border-radius:10px;padding:0 12px;margin-top:4px;background:#fff;font-weight:400}
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 14px}
+.dias label{display:grid;justify-items:center;gap:4px;font-size:14px}
+dialog button{background:#e3f4fb}dialog .forte{background:var(--ink)}
+#aviso{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px}
+#aviso:empty{display:none}
+@media(max-width:520px){.tres{grid-template-columns:1fr 1fr}.tres label:first-child{grid-column:1/-1}.passos{grid-template-columns:1fr 1fr}.passos b{font-size:32px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Saio agora?</h1><button id="editar">Trajetos</button></header>
+<div class="fila" id="abas" style="margin-top:14px"></div>
+<section id="heroi" aria-live="off"></section>
+<div id="resto"></div>
+</main>
+<div id="aviso" role="status"></div>
+
+<dialog id="dlg" aria-labelledby="tit"><form id="form" method="dialog">
+<h2 id="tit">Seu trajeto</h2>
+<label class="c">Nome<input id="nome" required maxlength="24" placeholder="Aula"></label>
+<label class="c">De onde você sai<small>Fica só neste aparelho. Vai pro Google Maps apenas quando você abre a rota.</small><input id="de" required placeholder="Rua, número, bairro" autocomplete="off"></label>
+<label class="c">Pra onde vai<input id="para" required placeholder="Nome do lugar ou endereço" autocomplete="off"></label>
+<b>Dias</b><div class="dias" id="dias"></div>
+<div class="tres">
+<label class="c">Começa às<input id="hora" type="time" required></label>
+<label class="c">Chegar antes (min)<input id="folga" type="number" min="0" max="60" required></label>
+<label class="c">Tempo no Maps (min)<input id="maps" type="number" min="1" max="300" required></label>
+</div>
+<label class="c">Ônibus ou caminhos possíveis<small>Separe por vírgula. O app compara qual é mais rápido.</small><input id="linhas" autocomplete="off"></label>
+<label class="c">Mochila<small>Separe por vírgula.</small><input id="mala" autocomplete="off"></label>
+<div class="fila"><button class="forte" value="ok">Salvar</button><button type="button" id="fechar">Cancelar</button><button type="button" id="novo">Outro trajeto</button><button type="button" id="apagar">Apagar</button></div>
+<div class="fila" style="margin-top:18px"><button type="button" id="exportar">Baixar backup</button><button type="button" id="importar">Restaurar backup</button><input type="file" id="arq" accept="application/json" hidden></div>
+</form></dialog>
+
+<script src="logica.js"></script>
+<script>
+const $ = i => document.getElementById(i), CH = 'saio-agora';
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const lista = s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))];
+const vazio = () => ({ traj: [], sel: null, viagens: [], andando: null, dia: {} });
+const valido = d => d && Array.isArray(d.traj) && Array.isArray(d.viagens) && d.traj.every(t => t.id && t.nome && /^\d\d:\d\d$/.test(t.hora) && [t.dias, t.linhas, t.mala].every(Array.isArray) && t.maps > 0 && t.folga >= 0) && d.viagens.every(v => v.min > 0 && Number.isFinite(v.ini));
+let S = vazio(), prev = null, editando = null, timer;
+try { const d = JSON.parse(localStorage.getItem(CH)); if (valido(d)) S = { ...vazio(), ...d }; } catch {}
+const avisa = m => { $('aviso').textContent = m; clearTimeout(timer); timer = setTimeout(() => $('aviso').textContent = '', 5000); };
+const salva = () => { try { localStorage.setItem(CH, JSON.stringify(S)); } catch { avisa('Este navegador não deixou salvar. Baixe um backup em Trajetos.'); } };
+const atual = () => S.traj.find(t => t.id === S.sel) ?? S.traj[0];
+const minhas = t => S.viagens.filter(v => v.t === t.id);
+const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+
+// Os ajustes (chuva, linha, mochila) valem só pra um trajeto num dia.
+function hoje(t, aula) {
+  const k = t.id + diaDe(aula);
+  if (S.dia.k !== k) S.dia = { k, chuva: null, linha: false, ok: [] };
+  return S.dia;
+}
+function calcula() {
+  const t = atual(), agora = new Date(), aula = t && proximo(t, agora);
+  if (!aula) return { t };
+  const d = hoje(t, aula), chance = chanceChuva(prev, aula), chuva = d.chuva ?? (chance >= 50);
+  return { t, d, chance, chuva, p: plano(t, minhas(t), agora, { chuva, linha: d.linha }) };
+}
+
+function heroi() {
+  const { t, p } = calcula(), h = $('heroi');
+  let cor = '', html;
+  if (!t) html = '<strong>Bora?</strong><p>Cadastre um trajeto e eu digo a hora de sair.</p><button class="forte" id="comecar" style="margin-top:16px">Cadastrar trajeto</button>';
+  else if (S.andando) {
+    const a = S.traj.find(x => x.id === S.andando.t) ?? t, m = Math.max(0, Math.floor((Date.now() - S.andando.ini) / MIN));
+    const chega = new Date(S.andando.ini + reserva(minhas(a), a.maps).min * MIN);
+    html = `<p>${esc(a.nome)}: na rua há</p><strong>${dur(m)}</strong><p>Deve chegar até ${horaDe(chega)}. Como você está indo?</p>
+    <div class="fila" style="margin:12px 0">${a.linhas.map((l, i) => `<button data-linha="${i}" aria-pressed="${S.andando.linha === l}">${esc(l)}</button>`).join('')}</div>
+    <div class="fila"><button class="forte" id="cheguei">Cheguei</button><button id="cancela">Cancelar viagem</button></div>`;
+  } else if (!p) html = '<strong>Livre</strong><p>Esse trajeto não tem nenhum dia marcado.</p>';
+  else {
+    const f = p.falta, mesmoDia = diaDe(p.sai) === diaDe(new Date());
+    cor = f <= 0 ? 'vai' : f <= 15 ? 'quase' : '';
+    const quando = mesmoDia ? 'hoje' : p.sai.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    const [a, b] = f <= 0 ? [f > -3 ? 'Chegou a hora' : `Passou ${dur(-f)} da hora segura`, 'Sai já'] : f <= 90 ? ['Você sai em', dur(f)] : [`Você sai ${quando} às`, horaDe(p.sai)];
+    const est = new Date(Date.now() + p.viagem * MIN);
+    html = `<p>${a}</p><strong>${b}</strong><p>${f <= 0 ? `Saindo agora, chega até ${horaDe(est)}${est > p.aula ? `, ${dur(Math.ceil((est - p.aula) / MIN))} de atraso` : ', ainda dá'}.` : `Pra ${esc(t.nome)} às ${horaDe(p.aula)}, reservando ${dur(p.viagem)}.`}</p>`;
+  }
+  document.body.className = cor;
+  const foco = document.activeElement?.closest?.('#heroi') && document.activeElement.id;
+  h.innerHTML = html; if (foco) $(foco)?.focus();
+}
+
+function resto() {
+  const { t, d, p, chance, chuva } = calcula();
+  $('abas').innerHTML = S.traj.length > 1 ? S.traj.map((x, i) => `<button data-i="${i}" aria-pressed="${x === t}">${esc(x.nome)}</button>`).join('') : '';
+  if (!p) { $('resto').innerHTML = ''; return; }
+  const v = minhas(t), cel = /Android|iPhone|iPad/.test(navigator.userAgent), itens = [...t.mala, ...(chuva && !t.mala.includes('Guarda-chuva') ? ['Guarda-chuva'] : [])], ml = mediaPorLinha(v), alt = Math.max(1, ...v.slice(-12).map(x => x.min));
+  $('resto').innerHTML = `
+  <div class="passos"><div class="sai">Sai<b>${horaDe(p.sai)}</b></div><div>Viagem<b>${dur(p.viagem)}</b></div><div>Chega<b>${horaDe(p.chega)}</b></div><div>Começa<b>${horaDe(p.aula)}</b></div></div>
+  <div class="fila">${S.andando ? '' : '<button class="forte" id="sai">Saí de casa</button>'}
+  <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkMaps(t, p.aula, cel))}">Ver rota no Maps</a>
+  <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkAgenda(t, p))}">Lembrete na Agenda</a></div>
+  <div class="duas">
+  <section><h2>Hoje tem imprevisto?</h2><div class="fila"><button id="chuva" aria-pressed="${chuva}">Chuva, +8 min</button><button id="linha" aria-pressed="${d.linha}">Metrô com problema, +20 min</button></div>
+  <p style="margin-top:10px">${chance == null ? 'Sem previsão do tempo agora. Marque a chuva na mão.' : `Chance de chuva no horário: ${chance}%. <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a>`}</p></section>
+  <section><h2>Mochila</h2><div class="fila">${itens.map((x, i) => `<label class="item"><input type="checkbox" data-item="${i}" ${d.ok.includes(x) ? 'checked' : ''}>${esc(x)}</label>`).join('') || 'Nada cadastrado.'}</div></section>
+  <section><h2>Suas viagens</h2>${v.length ? `<div class="barras">${v.slice(-12).map(x => `<i style="height:${Math.max(20, x.min / alt * 100)}%">${x.min}</i>`).join('')}</div>` : ''}
+  <p>${p.fonte === 'maps' ? `Por enquanto uso o tempo do Maps mais 15%. ${v.length ? `Faltam ${5 - v.length} viagens` : 'Com 5 viagens registradas'} ${v.length ? 'pra eu calcular pelo seu ritmo.' : 'eu calculo pelo seu ritmo.'}` : `Pelo seu histórico, esse tempo dá conta de 9 em cada 10 viagens.`}</p>
+  ${v.slice(-5).reverse().map(x => `<div class="reg"><span>${new Date(x.ini).toLocaleDateString('pt-BR')}, ${horaDe(new Date(x.ini))}${x.linha ? `, ${esc(x.linha)}` : ''}</span><span>${x.min} min <button data-del="${x.ini}">Apagar</button></span></div>`).join('')}</section>
+  ${ml.length ? `<section><h2>Qual caminho é mais rápido</h2>${ml.map(x => `<div class="reg"><b>${esc(x.linha)}</b><span>${x.media} min em média, ${x.n} ${x.n > 1 ? 'viagens' : 'viagem'}</span></div>`).join('')}</section>` : ''}
+  </div>`;
+}
+const tudo = () => { const f = document.activeElement?.id; heroi(); resto(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); salva(); };
+
+$('abas').onclick = e => { const i = e.target.dataset.i; if (i) { S.sel = S.traj[i].id; tudo(); } };
+$('heroi').onclick = e => {
+  const k = e.target.id, l = e.target.dataset.linha;
+  if (k === 'comecar') return abre();
+  if (l != null) { const x = (S.traj.find(t => t.id === S.andando.t) ?? atual()).linhas[l]; S.andando.linha = S.andando.linha === x ? null : x; }
+  else if (k === 'cancela') S.andando = null;
+  else if (k === 'cheguei') {
+    const min = Math.round((Date.now() - S.andando.ini) / MIN);
+    if (min < 1 || min > 300) avisa('Esse tempo não parece uma viagem, então não registrei.');
+    else { S.viagens.push({ ...S.andando, min }); avisa(`Viagem de ${min} min registrada.`); }
+    S.andando = null;
+  } else return;
+  tudo();
+};
+$('resto').onclick = e => {
+  const k = e.target.id, c = calcula();
+  if (k === 'sai') { S.andando = { t: c.t.id, ini: Date.now(), linha: null }; scrollTo({ top: 0 }); }
+  else if (k === 'chuva') S.dia.chuva = !c.chuva;
+  else if (k === 'linha') S.dia.linha = !S.dia.linha;
+  else if (e.target.dataset.del) S.viagens = S.viagens.filter(v => String(v.ini) !== e.target.dataset.del);
+  else return;
+  tudo();
+};
+$('resto').onchange = e => { if (e.target.dataset.item == null) return; const n = e.target.parentElement.textContent; S.dia.ok = e.target.checked ? [...S.dia.ok, n] : S.dia.ok.filter(x => x !== n); salva(); };
+
+$('dias').innerHTML = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d, i) => `<label>${d}<input type="checkbox" id="d${i}"></label>`).join('');
+const NOVO = { nome: '', de: '', para: '', hora: '08:00', dias: [1, 2, 3, 4, 5], folga: 10, maps: 60, linhas: [], mala: ['Documento', 'Carregador', 'Garrafa'] };
+const preenche = t => {
+  editando = t.id ?? null;
+  for (const k of ['nome', 'de', 'para', 'hora', 'folga', 'maps']) $(k).value = t[k];
+  for (const k of ['linhas', 'mala']) $(k).value = t[k].join(', ');
+  for (let i = 0; i < 7; i++) $('d' + i).checked = t.dias.includes(i);
+  $('tit').textContent = editando ? 'Editar trajeto' : 'Novo trajeto';
+  $('apagar').hidden = $('novo').hidden = !editando;
+};
+function abre() { preenche(atual() ?? NOVO); $('dlg').showModal(); }
+$('editar').onclick = abre;
+$('fechar').onclick = () => $('dlg').close();
+$('novo').onclick = () => { preenche(NOVO); $('nome').focus(); };
+$('apagar').onclick = e => {
+  if (e.target.dataset.certeza !== editando) { e.target.dataset.certeza = editando; e.target.textContent = 'Apagar com as viagens?'; return; }
+  S.traj = S.traj.filter(t => t.id !== editando); S.viagens = S.viagens.filter(v => v.t !== editando);
+  if (S.andando?.t === editando) S.andando = null;
+  $('dlg').close(); tudo();
+};
+$('dlg').onclose = () => { $('apagar').textContent = 'Apagar'; delete $('apagar').dataset.certeza; };
+$('form').onsubmit = () => {
+  const t = { id: editando ?? 't' + Date.now(), nome: $('nome').value.trim(), de: $('de').value.trim(), para: $('para').value.trim(), hora: $('hora').value, folga: +$('folga').value, maps: +$('maps').value, linhas: lista($('linhas').value), mala: lista($('mala').value), dias: [0, 1, 2, 3, 4, 5, 6].filter(i => $('d' + i).checked) };
+  const i = S.traj.findIndex(x => x.id === t.id);
+  i < 0 ? S.traj.push(t) : S.traj[i] = t; S.sel = t.id; tudo();
+};
+$('exportar').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = `saio-agora-${diaDe(new Date())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('importar').onclick = () => $('arq').click();
+$('arq').onchange = async e => {
+  try { const d = JSON.parse(await e.target.files[0].text()); if (!valido(d)) throw 0; S = { ...vazio(), ...d }; $('dlg').close(); tudo(); avisa('Backup restaurado.'); }
+  catch { $('dlg').close(); avisa('Esse arquivo não é um backup do Saio agora. Nada foi alterado.'); }
+  e.target.value = '';
+};
+
+// shortcut: um ponto central de São Paulo serve pra cidade toda; trocar se os trajetos saírem dela.
+async function tempo() {
+  try { const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-23.53&longitude=-46.64&hourly=precipitation_probability&forecast_days=8&timezone=America%2FSao_Paulo'); if (r.ok) { prev = (await r.json()).hourly; tudo(); } } catch {}
+}
+tudo(); tempo();
+setInterval(heroi, 15000); setInterval(resto, 60000); setInterval(tempo, 30 * MIN);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tudo(); tempo(); } });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
