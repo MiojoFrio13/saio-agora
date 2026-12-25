@@ -4,12 +4,24 @@ const diaDe = d => `${d.getFullYear()}-${DOIS(d.getMonth() + 1)}-${DOIS(d.getDat
 const horaDe = d => `${d.getHours()}h${DOIS(d.getMinutes())}`;
 const MIN = 60000;
 
-// Próximo compromisso: hoje se ainda não passou, senão o próximo dia marcado.
-function proximo(t, agora) {
+// Feriados nacionais, do estado e da cidade de São Paulo. Devolve o nome ou undefined.
+const FIXOS = { '01-01': 'Ano-Novo', '01-25': 'aniversário de São Paulo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '07-09': 'Revolução de 1932', '09-07': 'Independência', '10-12': 'Nossa Senhora Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+function feriado(d) {
+  const a = d.getFullYear(), g = a % 19, c = Math.floor(a / 100);
+  const h = (c - Math.floor(c / 4) - Math.floor((8 * c + 13) / 25) + 19 * g + 15) % 30;
+  const i = h - Math.floor(h / 28) * (1 - Math.floor(29 / (h + 1)) * Math.floor((21 - g) / 11));
+  const j = (a + Math.floor(a / 4) + i + 2 - c + Math.floor(c / 4)) % 7;
+  const pascoa = new Date(a, 2, 28 + i - j);
+  const dist = Math.round((new Date(a, d.getMonth(), d.getDate()) - pascoa) / 864e5);
+  return FIXOS[diaDe(d).slice(5)] ?? { '-48': 'Carnaval', '-47': 'Carnaval', '-2': 'Sexta-feira Santa', 60: 'Corpus Christi' }[dist];
+}
+
+// Próximo compromisso: hoje se ainda não passou, senão o próximo dia marcado que não foi pulado.
+function proximo(t, agora, pula = () => false) {
   const [h, m] = t.hora.split(':').map(Number);
-  for (let i = 0; i <= 7; i++) {
+  for (let i = 0; i <= 30; i++) {
     const d = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + i, h, m);
-    if (t.dias.includes(d.getDay()) && d > agora) return d;
+    if (t.dias.includes(d.getDay()) && d > agora && !pula(d)) return d;
   }
   return null;
 }
@@ -22,8 +34,8 @@ function reserva(viagens, maps) {
 }
 
 const EXTRA = { chuva: 8, linha: 20 };
-function plano(t, viagens, agora, { chuva, linha } = {}) {
-  const aula = proximo(t, agora);
+function plano(t, viagens, agora, { chuva, linha, pula } = {}) {
+  const aula = proximo(t, agora, pula);
   if (!aula) return null;
   const r = reserva(viagens, t.maps);
   const viagem = r.min + (chuva ? EXTRA.chuva : 0) + (linha ? EXTRA.linha : 0);
@@ -60,4 +72,4 @@ function mediaPorLinha(viagens) {
   return Object.entries(g).map(([linha, m]) => ({ linha, n: m.length, media: Math.round(m.reduce((a, b) => a + b) / m.length) })).sort((a, b) => a.media - b.media);
 }
 
-if (typeof module !== 'undefined') module.exports = { proximo, reserva, plano, chanceChuva, linkMaps, linkAgenda, mediaPorLinha, diaDe, horaDe };
+if (typeof module !== 'undefined') module.exports = { feriado, proximo, reserva, plano, chanceChuva, linkMaps, linkAgenda, mediaPorLinha, diaDe, horaDe };

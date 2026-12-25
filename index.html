@@ -85,7 +85,7 @@ dialog button{background:#e3f4fb}dialog .forte{background:var(--ink)}
 const $ = i => document.getElementById(i), CH = 'saio-agora';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lista = s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))];
-const vazio = () => ({ traj: [], sel: null, viagens: [], andando: null, dia: {} });
+const vazio = () => ({ traj: [], sel: null, viagens: [], andando: null, dia: {}, fora: {} });
 const valido = d => d && Array.isArray(d.traj) && Array.isArray(d.viagens) && d.traj.every(t => t.id && t.nome && /^\d\d:\d\d$/.test(t.hora) && [t.dias, t.linhas, t.mala].every(Array.isArray) && t.maps > 0 && t.folga >= 0) && d.viagens.every(v => v.min > 0 && Number.isFinite(v.ini));
 let S = vazio(), prev = null, editando = null, timer;
 try { const d = JSON.parse(localStorage.getItem(CH)); if (valido(d)) S = { ...vazio(), ...d }; } catch {}
@@ -101,11 +101,13 @@ function hoje(t, aula) {
   if (S.dia.k !== k) S.dia = { k, chuva: null, linha: false, ok: [] };
   return S.dia;
 }
+// S.fora guarda a escolha da pessoa num dia; sem escolha, feriado é pulado.
+const pulador = t => d => S.fora[t.id + diaDe(d)] ?? !!feriado(d);
 function calcula() {
-  const t = atual(), agora = new Date(), aula = t && proximo(t, agora);
+  const t = atual(), agora = new Date(), aula = t && proximo(t, agora, pulador(t));
   if (!aula) return { t };
   const d = hoje(t, aula), chance = chanceChuva(prev, aula), chuva = d.chuva ?? (chance >= 50);
-  return { t, d, chance, chuva, p: plano(t, minhas(t), agora, { chuva, linha: d.linha }) };
+  return { t, d, chance, chuva, p: plano(t, minhas(t), agora, { chuva, linha: d.linha, pula: pulador(t) }) };
 }
 
 function heroi() {
@@ -136,12 +138,16 @@ function resto() {
   const { t, d, p, chance, chuva } = calcula();
   $('abas').innerHTML = S.traj.length > 1 ? S.traj.map((x, i) => `<button data-i="${i}" aria-pressed="${x === t}">${esc(x.nome)}</button>`).join('') : '';
   if (!p) { $('resto').innerHTML = ''; return; }
-  const v = minhas(t), cel = /Android|iPhone|iPad/.test(navigator.userAgent), itens = [...t.mala, ...(chuva && !t.mala.includes('Guarda-chuva') ? ['Guarda-chuva'] : [])], ml = mediaPorLinha(v), alt = Math.max(1, ...v.slice(-12).map(x => x.min));
+  const v = minhas(t), cel = /Android|iPhone|iPad/.test(navigator.userAgent), itens = [...t.mala, ...(chuva && !t.mala.includes('Guarda-chuva') ? ['Guarda-chuva'] : [])], ml = mediaPorLinha(v), pulados = [], alt = Math.max(1, ...v.slice(-12).map(x => x.min));
+  for (let q = new Date(); (q = proximo(t, q)) && q < p.aula;) pulados.push(q);
+  const dia = q => q.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'numeric' });
   $('resto').innerHTML = `
   <div class="passos"><div class="sai">Sai<b>${horaDe(p.sai)}</b></div><div>Viagem<b>${dur(p.viagem)}</b></div><div>Chega<b>${horaDe(p.chega)}</b></div><div>Começa<b>${horaDe(p.aula)}</b></div></div>
   <div class="fila">${S.andando ? '' : '<button class="forte" id="sai">Saí de casa</button>'}
   <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkMaps(t, p.aula, cel))}">Ver rota no Maps</a>
-  <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkAgenda(t, p))}">Lembrete na Agenda</a></div>
+  <a class="bt" target="_blank" rel="noopener noreferrer" href="${esc(linkAgenda(t, p))}">Lembrete na Agenda</a>
+  <button data-fora="${diaDe(p.aula)}" data-v="1">Não vou ${dia(p.aula)}</button></div>
+  ${pulados.map(q => `<div class="fila" style="align-items:center;margin-top:12px"><span>Pulei ${dia(q)}: ${feriado(q) ?? 'você não vai'}.</span><button data-fora="${diaDe(q)}" data-v="">Vou sim</button></div>`).join('')}
   <div class="duas">
   <section><h2>Hoje tem imprevisto?</h2><div class="fila"><button id="chuva" aria-pressed="${chuva}">Chuva, +8 min</button><button id="linha" aria-pressed="${d.linha}">Metrô com problema, +20 min</button></div>
   <p style="margin-top:10px">${chance == null ? 'Sem previsão do tempo agora. Marque a chuva na mão.' : `Chance de chuva no horário: ${chance}%. <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" style="color:inherit">Open-Meteo</a>`}</p></section>
@@ -173,6 +179,7 @@ $('resto').onclick = e => {
   if (k === 'sai') { S.andando = { t: c.t.id, ini: Date.now(), linha: null }; scrollTo({ top: 0 }); }
   else if (k === 'chuva') S.dia.chuva = !c.chuva;
   else if (k === 'linha') S.dia.linha = !S.dia.linha;
+  else if (e.target.dataset.fora) S.fora[c.t.id + e.target.dataset.fora] = !!e.target.dataset.v;
   else if (e.target.dataset.del) S.viagens = S.viagens.filter(v => String(v.ini) !== e.target.dataset.del);
   else return;
   tudo();
@@ -220,7 +227,7 @@ async function tempo() {
 tudo(); tempo();
 setInterval(heroi, 15000); setInterval(resto, 60000); setInterval(tempo, 30 * MIN);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { tudo(); tempo(); } });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

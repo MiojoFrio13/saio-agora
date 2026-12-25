@@ -9,6 +9,12 @@ a.equal(L.diaDe(L.proximo(t, seg(8))), '2026-12-29');                      // na
 a.equal(L.diaDe(L.proximo({ ...t, dias: [1] }, seg(9))), '2027-01-04');    // uma vez por semana, virando o ano
 a.equal(L.proximo({ ...t, dias: [] }, seg(7)), null);
 
+const f = (y, m, d) => L.feriado(new Date(y, m - 1, d));
+a.equal(f(2026, 12, 25), 'Natal'); a.equal(f(2026, 12, 28), undefined);
+a.equal(f(2026, 4, 3), 'Sexta-feira Santa'); a.equal(f(2027, 2, 9), 'Carnaval'); a.equal(f(2027, 5, 27), 'Corpus Christi'); a.equal(f(2025, 4, 18), 'Sexta-feira Santa');
+a.equal(L.diaDe(L.proximo(t, new Date(2026, 11, 24, 21), L.feriado)), '2026-12-28');                 // véspera de Natal cai na segunda
+a.equal(L.diaDe(L.plano({ ...t, dias: [5] }, [], new Date(2026, 11, 24, 21), { pula: L.feriado }).aula), '2027-01-08'); // pula Natal e Ano-Novo
+
 a.deepEqual(L.reserva(v([50, 50]), 60), { min: 69, fonte: 'maps' });
 a.equal(L.reserva(v([71, 38, 41, 42, 44, 45, 47, 48, 52, 58]), 60).min, 58);
 
